@@ -225,6 +225,9 @@ function goBack(){
     else{ localStorage.removeItem('logged_in'); localStorage.removeItem('login_expire'); localStorage.removeItem('sb_session'); localStorage.removeItem('sb_admin'); }
   }
   if(sessionStorage.getItem('visitor_verified')) ok = true;
+  // 访客身份（含跨域 URL 携带 guest 参数）放行，避免公开页误踢访客回登录页
+  if(window.XAUTH && typeof XAUTH.isGuest === 'function' && XAUTH.isGuest()) ok = true;
+  if(window.XAUTH && typeof XAUTH.hasAuthParam === 'function' && XAUTH.hasAuthParam()) ok = true;
   // 管理员session也算已登录
   if(localStorage.getItem('sb_admin') || sessionStorage.getItem('sb_admin')) ok = true;
   if(!ok) location.href = XAUTH.LOGIN_PAGE;
