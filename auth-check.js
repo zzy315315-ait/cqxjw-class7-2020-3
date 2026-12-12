@@ -50,6 +50,9 @@ var AuthCheck = (function(){
       if(typeof XAUTH !== 'undefined' && XAUTH && typeof XAUTH.isLoggedIn === 'function'){
         return XAUTH.isLoggedIn();
       }
+      if(typeof XAUTH !== 'undefined' && XAUTH && typeof XAUTH.hasAuthParam === 'function' && XAUTH.hasAuthParam()){
+        return true;
+      }
     }catch(e){}
     var hasSession = localStorage.getItem('sb_session') || localStorage.getItem('sb_admin') || sessionStorage.getItem('sb_session') || sessionStorage.getItem('sb_admin');
     var hasLoginFlag = sessionStorage.getItem('logged_in') || localStorage.getItem('logged_in');
@@ -168,8 +171,10 @@ var AuthCheck = (function(){
     }
 
     if(isProtectedPage() && !isLoggedIn()){
-      // 未登录，跳转到登录页（完整地址，本域名没有 login.html）
-      location.href = LOGIN_PAGE;
+      // 延迟并二次确认：排除受限 WebView 下会话尚未落盘造成的误踢（完整地址，本域名没有 login.html）
+      setTimeout(function(){
+        if(!isLoggedIn()){ location.href = LOGIN_PAGE; }
+      }, 600);
     }
   }
 

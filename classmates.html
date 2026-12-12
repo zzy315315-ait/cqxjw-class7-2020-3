@@ -132,7 +132,11 @@
   // Supabase配置
   var SUPABASE_URL = "https://ekfntkpjqzmkibdimtru.supabase.co";
   var ANON_KEY = "sb_publishable_Z3wpxD9ZRbXm9-gPPQOGZg_KKhr_yIs";
-  var SUPER_ADMIN_UID = "919f3af0-801d-4d7b-87b4-03bedc9d2896";
+  var ADMIN_UIDS = ["919f3af0-801d-4d7b-87b4-03bedc9d2896", "6522e17f-14ea-4f1f-b20d-10457d598fef"];
+  // 管理员验证账户（不在全员列表显示）
+  var VERIFY_UID = "5964bb63-a902-4215-b9d6-05f0555b1c1c";
+  // 开发者学号
+  var DEV_SIDS = ["3", "7", "12", "19"];
 
   var allStudents = [];
   var currentFilter = 'all';
@@ -203,8 +207,8 @@
     xhr.onload = function() {
       try {
         var data = JSON.parse(xhr.responseText);
-        // 排除超级管理员
-        allStudents = data.filter(function(s) { return s.user_id !== SUPER_ADMIN_UID; });
+        // 隐藏管理员验证账户；管理员保留并归入管理员分组
+        allStudents = data.filter(function(s) { return (s.user_id || "") !== VERIFY_UID; });
         renderStudents();
       } catch(e) {
         document.getElementById('studentsGrid').innerHTML = '<div class="loading">加载失败</div>';
@@ -216,13 +220,13 @@
     xhr.send();
   }
 
-  // 判断角色（智能检测角色设定）
+  // 判断角色（以 UID 白名单为准，不依赖 profiles 表里可能缺失的 role 字段）
   function getRole(student) {
-    if (student.student_id === 'teacher' || student.name === '邓老师' || student.role === 'teacher') return 'teacher';
-    if (student.role === 'admin' || student.role === 'super_admin') return 'admin';
-    if (student.role === 'unrestricted') return 'unrestricted';
+    var uid = (student.user_id || "").toLowerCase();
+    if (student.student_id === 'teacher' || student.name === '邓老师') return 'teacher';
+    if (ADMIN_UIDS.indexOf(uid) >= 0) return 'admin';
     // 其他用户：没有学号、不是老师、不是管理员的新增用户
-    if (!student.student_id || student.student_id === '' || student.student_id === 'other') return 'other';
+    if (!student.student_id || student.student_id === '' || student.student_id === 'other' || student.student_id === '-') return 'other';
     return 'student';
   }
 

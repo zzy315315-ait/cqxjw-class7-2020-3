@@ -220,6 +220,7 @@
 var SUPABASE_URL = CONFIG.SUPABASE_URL;
 var ANON_KEY = CONFIG.ANON_KEY;
 var ADMIN_UIDS = CONFIG.ADMIN_UIDS;
+var ADMIN_EXTRA_UIDS = CONFIG.ADMIN_EXTRA_UIDS || [];
 var SUPER_ADMIN_UID = ADMIN_UIDS[0]; // 第一个管理员是超级管理员
 
 // 开发者学号（3号陶柏彦、12号周子义、19号毛艺杰）
@@ -291,9 +292,12 @@ var currentUser = null;
           }
         }).catch(function(){});
       }
-      // 判断是否管理员（用UID白名单，不依赖role）
-      if(currentUser.uid && ADMIN_UIDS.indexOf(currentUser.uid.toLowerCase()) >= 0) isAdmin = true;
+      // 判断是否管理员（UID 白名单 + 额外白名单 + 角色/学号兜底）
+      var _uidL = (currentUser.uid || '').toLowerCase();
+      if(ADMIN_UIDS.indexOf(_uidL) >= 0 || ADMIN_EXTRA_UIDS.indexOf(_uidL) >= 0) isAdmin = true;
       if(sessionStorage.getItem('is_admin') || localStorage.getItem('is_admin')) isAdmin = true;
+      if(currentUser.role && ['admin','super_admin','verify_admin'].indexOf(String(currentUser.role).toLowerCase()) >= 0) isAdmin = true;
+      if(currentUser.student_id && DEV_SIDS.indexOf(String(currentUser.student_id)) >= 0) isAdmin = true;
     }
   }catch(e){}
   var visitorMode = sessionStorage.getItem('mode') === 'visitor' || sessionStorage.getItem('visitor_verified');
@@ -413,6 +417,8 @@ function renderMessages(data){
     
     // 只有管理员或留言所有者才能看到删除和编辑按钮
     var isOwner = currentUser && item.msg.uid && currentUser.uid.toLowerCase() === item.msg.uid.toLowerCase();
+    if(isOwner) div.classList.add('is-owner');
+    if(isAdmin) div.classList.add('is-admin');
     var actionBtns = '';
     if(isAdmin || isOwner){
       actionBtns = '<div class="msg-delete" onclick="deleteMessage(' + item.msg.id + ', \'' + (item.msg.uid || '') + '\', this)" title="删除">✕</div>';
@@ -437,8 +443,8 @@ function renderMessages(data){
 /* 判断角色 */
 function getRole(msg){
   if(msg.is_announcement) return 'announcement';
-  if(msg.uid && ADMIN_UIDS.indexOf(msg.uid.toLowerCase()) >= 0) return 'admin';
-  if(msg.role === 'admin' || msg.role === 'super_admin') return 'admin';
+  if(msg.uid && (ADMIN_UIDS.indexOf(msg.uid.toLowerCase()) >= 0 || ADMIN_EXTRA_UIDS.indexOf(msg.uid.toLowerCase()) >= 0)) return 'admin';
+  if(msg.role === 'admin' || msg.role === 'super_admin' || msg.role === 'verify_admin') return 'admin';
   if(msg.role === 'teacher' || msg.name === '邓老师') return 'teacher';
   if(msg.student_id && DEV_SIDS.indexOf(msg.student_id) >= 0) return 'dev';
   return 'normal';
