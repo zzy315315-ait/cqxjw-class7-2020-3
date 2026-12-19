@@ -229,6 +229,7 @@ var DEV_SIDS = CONFIG.DEV_SIDS;
 var TEACHER_EMAIL = CONFIG.TEACHER_EMAIL;
 
 var isAdmin = false;
+var canModerate = false;
 var isVisitor = false;
 var currentUser = null;
 
@@ -292,12 +293,13 @@ var currentUser = null;
           }
         }).catch(function(){});
       }
-      // 判断是否管理员（UID 白名单 + 额外白名单 + 角色/学号兜底）
+      // 判断是否管理侧身份（统一走 config.js 白名单；不再用学号兜底）
       var _uidL = (currentUser.uid || '').toLowerCase();
-      if(ADMIN_UIDS.indexOf(_uidL) >= 0 || ADMIN_EXTRA_UIDS.indexOf(_uidL) >= 0) isAdmin = true;
-      if(sessionStorage.getItem('is_admin') || localStorage.getItem('is_admin')) isAdmin = true;
+      var _isMgr = (window.CONFIG && typeof CONFIG.isManager === 'function') ? CONFIG.isManager(currentUser) : false;
+      if(_isMgr) isAdmin = true;
+      canModerate = (window.CONFIG && typeof CONFIG.canModerateContent === 'function') ? CONFIG.canModerateContent(currentUser) : false;
       if(currentUser.role && ['admin','super_admin','verify_admin'].indexOf(String(currentUser.role).toLowerCase()) >= 0) isAdmin = true;
-      if(currentUser.student_id && DEV_SIDS.indexOf(String(currentUser.student_id)) >= 0) isAdmin = true;
+      if(sessionStorage.getItem('is_admin') || localStorage.getItem('is_admin')) isAdmin = true;
     }
   }catch(e){}
   var visitorMode = sessionStorage.getItem('mode') === 'visitor' || sessionStorage.getItem('visitor_verified');
@@ -420,7 +422,7 @@ function renderMessages(data){
     if(isOwner) div.classList.add('is-owner');
     if(isAdmin) div.classList.add('is-admin');
     var actionBtns = '';
-    if(isAdmin || isOwner){
+    if(canModerate || isOwner){
       actionBtns = '<div class="msg-delete" onclick="deleteMessage(' + item.msg.id + ', \'' + (item.msg.uid || '') + '\', this)" title="删除">✕</div>';
     }
     if(isOwner){
@@ -526,11 +528,11 @@ function deleteMessage(id, msgUid, el){
     // 不区分大小写比较UID
     isOwner = currentUser.uid.toLowerCase() === msgUid.toLowerCase();
   }
-  if(!isAdmin && !isOwner){ 
-    console.log('删除权限检查：isAdmin=' + isAdmin + ', isOwner=' + isOwner);
+  if(!canModerate && !isOwner){
+    console.log('删除权限检查：canModerate=' + canModerate + ', isOwner=' + isOwner);
     console.log('currentUser.uid=' + (currentUser ? currentUser.uid : 'null') + ', msgUid=' + msgUid);
-    showToast('只能删除自己的留言', 'error'); 
-    return; 
+    showToast('只能删除自己的留言', 'error');
+    return;
   }
   if(!confirm('确定删除这条留言吗？')) return;
 
@@ -543,19 +545,25 @@ function deleteMessage(id, msgUid, el){
     method: "DELETE",
     headers: {
       "apikey": ANON_KEY,
-      "Authorization": "Bearer " + token
+      "Authorization": "Bearer " + token,
+      "Prefer": "return=representation"
     }
   })
   .then(function(r){
-    if(r.ok || r.status === 200 || r.status === 204){
-      showToast('删除成功', 'success');
-      setTimeout(function(){ loadMessages(); }, 300);
-    }else if(r.status === 401){
+    if(r.status === 401){
       showToast('登录已过期，请重新登录', 'error');
       setTimeout(function(){ location.href = XAUTH.LOGIN_PAGE; }, 1500);
-    }else{
-      return r.text().then(function(e){ throw new Error(e || '删除失败，可能权限不足'); });
+      return;
     }
+    return r.json().then(function(rows){
+      // RLS 不匹配时返回 200 空数组，必须按行数判断是否真的删除，否则会误报成功
+      if(Array.isArray(rows) && rows.length > 0){
+        showToast('删除成功', 'success');
+        setTimeout(function(){ loadMessages(); }, 300);
+      }else{
+        showToast('没有权限删除这条留言（仅超管或本人可删）', 'error');
+      }
+    });
   })
   .catch(function(err){
     showToast('删除失败：' + err.message, 'error');
@@ -682,26 +690,25 @@ function saveEditMessage(){
       'apikey': ANON_KEY,
       'Authorization': 'Bearer ' + currentUser.token,
       'Content-Type': 'application/json',
-      'Prefer': 'return=minimal'
+      'Prefer': 'return=representation'
     },
-    body: JSON.stringify({
-      content: content,
-      updated_at: new Date().toISOString()
-    })
+    body: JSON.stringify({ content: content })
   })
   .then(function(r){
-    if(r.ok || r.status === 200 || r.status === 204 || r.status === 404){
-      showToast('留言修改成功', 'success');
-      closeEditModal();
-      setTimeout(function(){ loadMessages(); }, 500);
-    }else if(r.status === 401){
+    if(r.status === 401){
       showToast('登录已过期，请重新登录', 'error');
       setTimeout(function(){ location.href = XAUTH.LOGIN_PAGE; }, 1500);
-    }else if(r.status === 403){
-      showToast('没有权限修改这条留言', 'error');
-    }else{
-      return r.text().then(function(e){ throw new Error(e || '修改失败'); });
+      return;
     }
+    return r.json().then(function(rows){
+      if(Array.isArray(rows) && rows.length > 0){
+        showToast('留言修改成功', 'success');
+        closeEditModal();
+        setTimeout(function(){ loadMessages(); }, 500);
+      }else{
+        showToast('没有权限修改这条留言（仅本人或超管可改）', 'error');
+      }
+    });
   })
   .catch(function(err){
     showToast('修改失败：' + err.message, 'error');

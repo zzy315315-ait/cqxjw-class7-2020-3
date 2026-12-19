@@ -176,6 +176,7 @@ var SUPABASE_URL = "https://ekfntkpjqzmkibdimtru.supabase.co";
 var ANON_KEY = "sb_publishable_Z3wpxD9ZRbXm9-gPPQOGZg_KKhr_yIs";
 var currentUser = null;
 var isAdmin = false;
+var canModerate = false;
 var selectedCat = "bug";
 
 window.addEventListener('DOMContentLoaded', function(){
@@ -214,15 +215,11 @@ window.addEventListener('DOMContentLoaded', function(){
           }
         }).catch(function(){});
       }
-      // 管理员判断：UID 白名单 + 额外白名单 + 角色/学号兜底
-      var ADMIN_UIDS = ["919f3af0-801d-4d7b-87b4-03bedc9d2896", "6522e17f-14ea-4f1f-b20d-10457d598fef"];
-      var ADMIN_EXTRA = ["5964bb63-a902-4215-b9d6-05f0555b1c1c", "5c2a58fa-f594-4a9c-a2d7-e2dcc3d04fec", "f915625c-7fb5-48b8-809e-7c12ab2b7c49"];
-      var DEV_SIDS = ["3", "7", "12", "19"];
-      var _ar = String(currentUser.role || "").toLowerCase();
-      if(ADMIN_UIDS.indexOf(currentUser.uid) >= 0 || ADMIN_EXTRA.indexOf(currentUser.uid) >= 0 ||
-         ["admin", "super_admin", "verify_admin"].indexOf(_ar) >= 0 ||
-         (currentUser.student_id && DEV_SIDS.indexOf(String(currentUser.student_id)) >= 0)){
+      // 管理侧身份判断（统一走 config.js 白名单；不再用学号兜底）
+      var _isMgr = (window.CONFIG && typeof CONFIG.isManager === 'function') ? CONFIG.isManager(currentUser) : false;
+      if(_isMgr){
         isAdmin = true;
+        canModerate = (window.CONFIG && typeof CONFIG.canModerateContent === 'function') ? CONFIG.canModerateContent(currentUser) : false;
         document.getElementById('tabAll').style.display = 'block';
       }
     }else{
@@ -230,6 +227,12 @@ window.addEventListener('DOMContentLoaded', function(){
       document.getElementById('tabMy').style.display = 'none';
     }
   }catch(e){}
+
+  // 管理侧身份：隐藏"提交反馈"标签，默认进入"全部反馈"管理视图
+  if(isAdmin){
+    document.getElementById('tabSubmit').style.display = 'none';
+    switchTab('all');
+  }
 
   // 字数统计
   document.getElementById('ticketMsg').addEventListener('input', function(){
@@ -418,7 +421,7 @@ function renderTicket(t, isAdminView){
   var isOwner = currentUser && t.user_id && t.user_id !== 'None' && t.user_id !== 'null' && currentUser.uid === t.user_id;
   var appendBtn = '';
   var deleteBtn = '';
-  if(isOwner || isAdmin){
+  if(isOwner || canModerate){
     deleteBtn = '<button class="btn-sm" onclick="deleteTicket(' + t.id + ')" style="background:rgba(239,68,68,0.2);border:1px solid rgba(239,68,68,0.3);color:#f87171;margin-left:8px;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px">删除</button>';
   }
   
@@ -475,25 +478,21 @@ function deleteTicket(id){
   })
   .then(function(r){
     console.log("删除反馈响应状态:", r.status, r.statusText);
-    if(r.ok || r.status === 200 || r.status === 204){
-      showToast("删除成功", "success");
-      setTimeout(function(){
-        if(isAdmin) loadAllTickets();
-        else loadMyTickets();
-      }, 300);
-    }else if(r.status === 401){
+    if(r.status === 401){
       showToast("登录已过期，请重新登录", "error");
       setTimeout(function(){ location.href = XAUTH.LOGIN_PAGE; }, 1500);
-    }else if(r.status === 403){
-      showToast("没有权限删除这条反馈，只能删除自己发布的反馈", "error");
-    }else if(r.status === 404){
-      showToast("反馈不存在或已被删除", "error");
-    }else{
-      return r.text().then(function(e){
-        console.error("删除反馈错误响应:", e);
-        throw new Error("删除失败（状态码：" + r.status + "）");
-      });
+      return;
     }
+    return r.json().then(function(rows){
+      if(Array.isArray(rows) && rows.length > 0){
+        showToast("删除成功", "success");
+        setTimeout(function(){
+          if(isAdmin) loadAllTickets(); else loadMyTickets();
+        }, 300);
+      }else{
+        showToast("没有权限删除这条反馈（仅本人或超管可删）", "error");
+      }
+    });
   })
   .catch(function(err){
     console.error("删除反馈异常:", err);
@@ -506,13 +505,17 @@ function processTicket(id){
   var token = currentUser.token;
   fetch(SUPABASE_URL + '/rest/v1/support_tickets?id=eq.' + id, {
     method: 'PATCH',
-    headers: {'apikey': ANON_KEY, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
+    headers: {'apikey': ANON_KEY, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'Prefer': 'return=representation'},
     body: JSON.stringify({status: 'processed', processed_at: new Date().toISOString()})
   })
   .then(function(r){
-    if(r.ok){ showToast('已标记为已处理', 'success'); loadAllTickets(); }
-    else showToast('操作失败', 'error');
-  });
+    if(r.status === 401){ showToast('登录已过期，请重新登录', 'error'); setTimeout(function(){ location.href = XAUTH.LOGIN_PAGE; }, 1500); return; }
+    return r.json().then(function(rows){
+      if(Array.isArray(rows) && rows.length > 0){ showToast('已标记为已处理', 'success'); loadAllTickets(); }
+      else showToast('没有权限处理这条反馈', 'error');
+    });
+  })
+  .catch(function(){ showToast('操作失败', 'error'); });
 }
 
 function showReplyBox(id){
@@ -526,13 +529,17 @@ function submitReply(id){
   var token = currentUser.token;
   fetch(SUPABASE_URL + '/rest/v1/support_tickets?id=eq.' + id, {
     method: 'PATCH',
-    headers: {'apikey': ANON_KEY, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
+    headers: {'apikey': ANON_KEY, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'Prefer': 'return=representation'},
     body: JSON.stringify({admin_reply: reply, status: 'processed', processed_at: new Date().toISOString(), replied_at: new Date().toISOString()})
   })
   .then(function(r){
-    if(r.ok){ notifyTicketUser(id, reply); showToast('回复已发送', 'success'); loadAllTickets(); }
-    else showToast('操作失败', 'error');
-  });
+    if(r.status === 401){ showToast('登录已过期，请重新登录', 'error'); setTimeout(function(){ location.href = XAUTH.LOGIN_PAGE; }, 1500); return; }
+    return r.json().then(function(rows){
+      if(Array.isArray(rows) && rows.length > 0){ notifyTicketUser(id, reply); showToast('回复已发送', 'success'); loadAllTickets(); }
+      else showToast('没有权限回复这条反馈', 'error');
+    });
+  })
+  .catch(function(){ showToast('操作失败', 'error'); });
 }
 
 function notifyTicketUser(ticketId, reply){

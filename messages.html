@@ -115,6 +115,17 @@ window.addEventListener('DOMContentLoaded', function(){
     return;
   }
   loadMessages();
+  startPoll();
+});
+
+var pollTimer = null;
+function stopPoll(){ if(pollTimer){ clearInterval(pollTimer); pollTimer = null; } }
+function startPoll(){
+  stopPoll();
+  pollTimer = setInterval(function(){ if(!document.hidden) loadMessages(true); }, 15000);
+}
+document.addEventListener('visibilitychange', function(){
+  if(document.hidden){ stopPoll(); }else{ startPoll(); }
 });
 
 function switchFilter(f){
@@ -124,9 +135,9 @@ function switchFilter(f){
   renderMessages();
 }
 
-function loadMessages(){
+function loadMessages(silent){
   var list = document.getElementById('msgList');
-  list.innerHTML = '<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">加载中...</div></div>';
+  if(!silent) list.innerHTML = '<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">加载中...</div></div>';
   fetch(SUPABASE_URL + '/rest/v1/user_messages?select=*&user_id=eq.' + currentUser.uid + '&order=created_at.desc', {
     headers: {'apikey': ANON_KEY, 'Authorization': 'Bearer ' + (currentUser.token || ANON_KEY)}
   })
@@ -139,6 +150,7 @@ function loadMessages(){
     renderMessages();
   })
   .catch(function(err){
+    if(silent) return;
     if(err && err.notTable){
       list.innerHTML = '<div class="empty-state"><div class="empty-icon">🛠️</div><div class="empty-text">消息功能尚未初始化<br>请联系管理员在数据库中创建消息表</div></div>';
     }else{
@@ -221,9 +233,8 @@ function openConversation(ticketId){
 }
 
 function goBack(){
-  var adm = null;
-  try{ adm = JSON.parse(localStorage.getItem('sb_admin') || sessionStorage.getItem('sb_admin') || 'null'); }catch(e){}
-  if(adm && adm.uid){
+  var isMgr = !!(currentUser && typeof XAUTH !== 'undefined' && typeof XAUTH.isManager === 'function' && XAUTH.isManager(currentUser));
+  if(isMgr){
     XAUTH.go('https://cqxjw-class7-2020-2.pages.dev/admin-main.html');
   }else{
     XAUTH.go('https://cqxjw-class7-2020-2.pages.dev/a3x7k2m9p4q8r3t6w1y5u0i2o4.html');
