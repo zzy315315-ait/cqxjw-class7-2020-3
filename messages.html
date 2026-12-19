@@ -166,7 +166,46 @@ function renderMessages(){
     list.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div><div class="empty-text">' + (msgFilter === 'unread' ? '没有未读消息' : '暂无消息') + '</div></div>';
     return;
   }
-  list.innerHTML = data.map(function(m){ return renderItem(m); }).join('');
+  // 按工单聚合：同一 ticket_id 的多条通知合并为一个会话卡片；系统通知平铺
+  var groups = [], map = {}, standalone = [];
+  data.forEach(function(m){
+    if(m.ticket_id){
+      if(!map[m.ticket_id]){ map[m.ticket_id] = []; groups.push(map[m.ticket_id]); }
+      map[m.ticket_id].push(m);
+    }else{
+      standalone.push(m);
+    }
+  });
+  var html = [];
+  groups.forEach(function(items){
+    var latest = items[0];
+    var unread = items.filter(function(x){ return !x.is_read; }).length;
+    html.push(renderGroup(latest.ticket_id, items, latest, unread));
+  });
+  standalone.forEach(function(m){ html.push(renderItem(m)); });
+  list.innerHTML = html.join('');
+}
+
+function renderGroup(ticketId, items, latest, unread){
+  var isAdmin = latest.msg_type === 'admin';
+  var icon = isAdmin ? '💬' : '🔔';
+  var badge = isAdmin ? '<span class="msg-badge badge-admin">管理员</span>' : '<span class="msg-badge badge-system">系统</span>';
+  var time = fmtTime(latest.created_at);
+  var title = latest.title || (isAdmin ? '管理员消息' : '系统通知');
+  return '<div class="msg-item' + (unread > 0 ? ' unread' : '') + '" onclick="openConversation(' + ticketId + ')">' +
+    '<div class="msg-head">' +
+      '<div class="msg-meta">' +
+        '<span class="msg-icon">' + icon + '</span>' +
+        '<span class="msg-title">' + escapeHtml(title) + '</span>' +
+        badge +
+        (unread > 0 ? '<span class="msg-badge badge-admin">' + unread + ' 条未读</span>' : '') +
+      '</div>' +
+      (unread > 0 ? '<span class="dot"></span>' : '') +
+    '</div>' +
+    '<div class="msg-content">' + escapeHtml(latest.content || '') + '</div>' +
+    '<div class="msg-time">共 ' + items.length + ' 条 · 最新 ' + time + '</div>' +
+    '<div class="msg-actions"><button class="btn-sm btn-chat" onclick="event.stopPropagation();openConversation(' + ticketId + ')">💬 进入对话</button></div>' +
+  '</div>';
 }
 
 function renderItem(m){
@@ -177,7 +216,7 @@ function renderItem(m){
   var time = fmtTime(m.created_at);
   var actions = '';
   if(isAdmin && m.ticket_id){
-    actions = '<div class="msg-actions"><button class="btn-sm btn-chat" onclick="openConversation(' + m.ticket_id + ')">💬 进入对话</button></div>';
+    actions = '<div class="msg-actions"><button class="btn-sm btn-chat" onclick="event.stopPropagation();openConversation(' + m.ticket_id + ')">💬 进入对话</button></div>';
   }
   return '<div class="msg-item' + (unread ? ' unread' : '') + '" onclick="onItemClick(' + m.id + ')">' +
     '<div class="msg-head">' +
