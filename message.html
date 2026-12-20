@@ -557,6 +557,12 @@ function deleteMessage(id, msgUid, el){
     }
     return r.json().then(function(rows){
       // RLS 不匹配时返回 200 空数组，必须按行数判断是否真的删除，否则会误报成功
+      if(r.status === 403){
+        var detail = (rows && rows.message) ? rows.message : '';
+        showToast('数据库授权不足，删除被拒绝（需管理员在后台执行修复 SQL）', 'error');
+        console.error('DELETE 403:', detail);
+        return;
+      }
       if(Array.isArray(rows) && rows.length > 0){
         showToast('删除成功', 'success');
         setTimeout(function(){ loadMessages(); }, 300);
