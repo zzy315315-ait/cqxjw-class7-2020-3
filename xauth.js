@@ -203,11 +203,12 @@
     if (!u || !u.uid) return;
     var sb = getSupabase();
     try {
+      // login_logs 为宽松日志表（INSERT true），直接用 anon key 写入，不携带可能过期的用户 token，避免 401 静默失败
       fetch(sb.url + '/rest/v1/login_logs', {
         method: 'POST',
         headers: {
           'apikey': sb.key,
-          'Authorization': 'Bearer ' + (u.token || sb.key),
+          'Authorization': 'Bearer ' + sb.key,
           'Content-Type': 'application/json',
           'Prefer': 'return=minimal'
         },
