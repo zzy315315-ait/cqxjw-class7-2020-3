@@ -97,16 +97,6 @@
   .fab-post:hover{transform:scale(1.1) rotate(90deg);box-shadow:0 12px 40px rgba(74,144,255,0.6)}
   .fab-post:active{transform:scale(.95)}
 
-  /* 顶部“更多”下拉（后台设置入口，仅管理员可见；不再用独立悬浮按钮） */
-  .more-wrap{position:relative;display:none}
-  .more-wrap.show{display:block}
-  .more-btn{padding:8px 14px;border-radius:10px;background:rgba(20,24,44,0.85);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,0.1);color:#e8efff;font-size:14px;cursor:pointer;transition:all .25s;white-space:nowrap}
-  .more-btn:hover{background:rgba(30,35,60,0.9)}
-  .more-menu{position:absolute;top:calc(100% + 8px);left:0;min-width:150px;background:rgba(20,24,44,0.95);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:6px;z-index:160;opacity:0;visibility:hidden;transform:translateY(-6px);transition:all .2s}
-  .more-menu.show{opacity:1;visibility:visible;transform:translateY(0)}
-  .more-menu-item{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:8px;color:#e8efff;font-size:13px;cursor:pointer;white-space:nowrap}
-  .more-menu-item:hover{background:rgba(255,255,255,0.08)}
-
   /* 发布弹窗 */
   .post-modal{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.7);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:20px}
   .post-modal.show{display:flex}
@@ -146,12 +136,6 @@
 <!-- 顶部控制按钮组 -->
 <div class="control-buttons">
   <button class="ctrl-btn" id="refreshBtn" onclick="refreshMessages()" title="刷新留言">🔄 刷新</button>
-  <div class="more-wrap" id="moreWrap">
-    <button class="more-btn" id="moreBtn" onclick="toggleMore(event)" title="更多操作">⋯</button>
-    <div class="more-menu" id="moreMenu">
-      <div class="more-menu-item" onclick="goAdminSettings()">⚙️ 后台设置</div>
-    </div>
-  </div>
 </div>
 
 <!-- 右下角发布按钮 -->
@@ -320,23 +304,8 @@ var currentUser = null;
     document.body.classList.add('is-admin');
     document.getElementById('adminOptions').classList.add('show');
     document.getElementById('adminOptionsModal').style.display = 'flex';
-    document.getElementById('moreWrap').classList.add('show');
   }
 })();
-
-/* 更多下拉：切换展开 / 跳转后台设置 */
-function toggleMore(e){
-  if(e) e.stopPropagation();
-  var menu = document.getElementById('moreMenu');
-  if(menu) menu.classList.toggle('show');
-}
-function goAdminSettings(){
-  XAUTH.go('https://cqxjw-class7-2020-4.pages.dev/admin-settings.html');
-}
-document.addEventListener('click', function(e){
-  var menu = document.getElementById('moreMenu'), wrap = document.getElementById('moreWrap');
-  if(menu && wrap && !wrap.contains(e.target)) menu.classList.remove('show');
-});
 
 function goBack(){
   if(sessionStorage.getItem('mode') === 'visitor'){
